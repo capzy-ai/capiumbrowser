@@ -1,30 +1,30 @@
 {
   "_comment": "SINGLE SOURCE OF TRUTH for the current stable Capium browser build per OS/arch. Each OS reaches stable independently -- edit one entry without touching the others. This file ships inside the wheel (the SDK reads it to pick each host's stable build) AND is published to the download server by the release pipeline. `version` is the reported Chromium version (what the browser reports to the customer, names the R2 folder); `engine_version` is the actual built Chromium engine (box_package verifies the binary against it) -- it differs from `version` when a platform reports a spoofed patch (Windows/macOS report .48 on the .47 engine). `revision` is our packaging counter -- the served R2 folder is chromium-v<version>.<revision>/, ALWAYS dotted-suffixed starting at 1. A Chromium version bump resets revision to 1. `published: false` means the tag is declared but no artifact exists yet.",
   "schema": 1,
-  "updated": "2026-11-25",
+  "updated": "2026-12-01",
   "channels": {
     "stable": {
       "windows-x64": {
         "version": "158.0.8127.89",
         "engine_version": "158.0.8127.36",
-        "revision": 4,
-        "sha256": "35ada218ddfc23e13887c04a96b54d916e9a729c627ab4ba19e6ac8df95199b0",
+        "revision": 5,
+        "sha256": "26c25f9ffb4addb73a4f72265d7111cf99ef8a849c3c5d98d87da5c1b6164464",
         "published": true,
         "license_status_protocol": 1
       },
       "macos-arm64": {
         "version": "158.0.8127.89",
         "engine_version": "158.0.8127.36",
-        "revision": 4,
-        "sha256": "c83b8dfd19dbe398527ba3fa47f58d41c12c4b2ae2e053ba0859a5659925fe1d",
+        "revision": 5,
+        "sha256": "911e119ca48aa123049d07c17068d5c5ae34470a2169d05a819474ff6659b31b",
         "published": true,
         "license_status_protocol": 1
       },
       "linux-x64": {
         "version": "158.0.8127.88",
         "engine_version": "158.0.8127.36",
-        "revision": 4,
-        "sha256": "640be03bfb729ef393031ff844f051e469fe9320741bf78196122a17be72254b",
+        "revision": 5,
+        "sha256": "e5e3af26c6068e279e0db6bd3dab5ede0e12b41580fb94907c6d76482bc46506",
         "published": true,
         "license_status_protocol": 1
       },
