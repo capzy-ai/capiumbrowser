@@ -111,3 +111,39 @@ test('newSeed is a positive 31-bit int', () => {
     assert.ok(Number.isInteger(s) && s >= 1 && s < 2 ** 31, String(s));
   }
 });
+
+test('envExtraArgs parses CAPIUM_EXTRA_ARGS', () => {
+  // whitespace-separated switches, quotes for a value with spaces, backslashes kept
+  // (Windows paths), anything that is not a switch dropped
+  const env = { CAPIUM_EXTRA_ARGS: '--fingerprint-noise=true  '
+    + '--user-agent="Mozilla/5.0 (X11; Linux x86_64)" stray '
+    + "--name='two words' --load-extension=C:\\ext\\a" };
+  assert.deepEqual(config.envExtraArgs(env), [
+    '--fingerprint-noise=true', '--user-agent=Mozilla/5.0 (X11; Linux x86_64)',
+    '--name=two words', '--load-extension=C:\\ext\\a']);
+  assert.deepEqual(config.envExtraArgs({}), []);
+  assert.deepEqual(config.envExtraArgs({ CAPIUM_EXTRA_ARGS: '   ' }), []);
+});
+
+test('buildArgs reads CAPIUM_EXTRA_ARGS', () => {
+  const { buildArgs } = require('../lib/launch-common');
+  const saved = process.env.CAPIUM_EXTRA_ARGS;
+  process.env.CAPIUM_EXTRA_ARGS = '--fingerprint-device-memory=8 --window-size=1600,900';
+  try {
+    const a = buildArgs({ seed: 1, platform: 'windows', stealthArgs: true, headless: true,
+      extra: ['--fingerprint-device-memory=16'] });
+    // after the SDK's own switches, before the caller's (the last one wins in the browser)
+    assert.ok(a.indexOf('--fingerprint=1') < a.indexOf('--fingerprint-device-memory=8'));
+    assert.ok(a.indexOf('--fingerprint-device-memory=8') < a.indexOf('--fingerprint-device-memory=16'));
+    // a window size from the environment replaces the headless default like a caller's does
+    assert.ok(a.includes('--window-size=1600,900') && !a.includes('--window-size=1280,720'));
+    // and it applies with the default switches turned off too
+    assert.ok(buildArgs({ seed: 1, platform: 'windows', stealthArgs: false })
+      .includes('--fingerprint-device-memory=8'));
+  } finally {
+    if (saved === undefined) delete process.env.CAPIUM_EXTRA_ARGS;
+    else process.env.CAPIUM_EXTRA_ARGS = saved;
+  }
+  assert.ok(!has(buildArgs({ seed: 1, platform: 'windows', stealthArgs: true }),
+    '--fingerprint-device-memory'));
+});

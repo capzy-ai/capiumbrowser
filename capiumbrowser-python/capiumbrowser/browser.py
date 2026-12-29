@@ -139,6 +139,9 @@ def _accept_language_chain(locale):
 
 def _build_args(seed, platform, stealth_args, timezone, locale, extension_paths, extra,
                 headless=False, mobile_device=None, browser_brand=None):
+    # CAPIUM_EXTRA_ARGS goes in front of the caller's own args: both come after the SDK's
+    # switches, and the caller's win where the two name the same switch.
+    extra = config.env_extra_args() + list(extra or [])
     args = []
     if stealth_args:
         args += config.get_default_stealth_args(seed, platform, mobile_device=mobile_device, browser_brand=browser_brand)

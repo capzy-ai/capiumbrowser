@@ -162,23 +162,23 @@ header you can verify against the bytes.
 <!-- capium:versions-table -->
 | `<tag>` | `<version>` | `<revision>` |
 | --- | --- | --- |
-| `windows-x64` | `158.0.8127.89` | `5` |
-| `macos-arm64` | `158.0.8127.89` | `5` |
-| `linux-x64` | `158.0.8127.88` | `5` |
+| `windows-x64` | `159.0.8154.113` | `1` |
+| `macos-arm64` | `159.0.8154.113` | `1` |
+| `linux-x64` | `159.0.8154.112` | `1` |
 | `linux-arm64` | *(coming soon)* | |
 
-> `<version>` is the compiled and reported browser version. Reported versions: `158.0.8127.89` (windows-x64, macos-arm64); `158.0.8127.88` (linux-x64) (all built from Chromium engine `158.0.8127.36`), packaging revision `5`, served from `chromium-v<version>.<revision>/`. Linux arm64 is not yet published.
+> `<version>` is the compiled and reported browser version. Reported versions: `159.0.8154.113` (windows-x64, macos-arm64); `159.0.8154.112` (linux-x64) (all built from Chromium engine `159.0.8154.112`), packaging revision `1`, served from `chromium-v<version>.<revision>/`. Linux arm64 is not yet published.
 <!-- /capium:versions-table -->
 
 The current stable version per platform is also in each [release's checksums](https://github.com/capzy-ai/capiumbrowser/releases).
 
-The R2 folder is `chromium-v<version>.<revision>/` — the packaging **revision** is always a dotted suffix starting at `.1` (e.g. `chromium-v158.0.8127.37.1/`; a same-engine re-spin is `.2`, `.3`, …). The revision only names our artifact — the browser still reports its real Chrome `<version>`. Folders are immutable, so a re-spin never overwrites the artifact an older pinned SDK keeps fetching. The SDK picks the right folder automatically; for a raw download, read `<version>` and `<revision>` from the table (or the published `channels.json`) and build the folder as shown below.
+The R2 folder is `chromium-v<version>.<revision>/` — the packaging **revision** is always a dotted suffix starting at `.1` (e.g. `chromium-v159.0.8154.113.1/`; a same-engine re-spin is `.2`, `.3`, …). The revision only names our artifact — the browser still reports its real Chrome `<version>`. Folders are immutable, so a re-spin never overwrites the artifact an older pinned SDK keeps fetching. The SDK picks the right folder automatically; for a raw download, read `<version>` and `<revision>` from the table (or the published `channels.json`) and build the folder as shown below.
 
 ### curl (bash)
 
 ```bash
 KEY="cap_your_key_here"
-VERSION="158.0.8127.37"                  # build/artifact version -- see the table above (Linux x64 uses .36)
+VERSION="159.0.8154.113"                  # build/artifact version -- see the table above (Linux x64 uses .112)
 REVISION="4"                             # packaging revision (dotted suffix, starts at 1)
 TAG="windows-x64"                        # windows-x64 | macos-arm64 | linux-x64 | linux-arm64
 REQ_PATH="/download/distro/chromium-v${VERSION}.${REVISION}/capiumbrowser-${TAG}.tar.gz"
@@ -206,7 +206,7 @@ const { pipeline } = require('stream/promises');
 const { Readable } = require('stream');
 
 const KEY = process.env.CAPIUM_LICENSE_KEY;
-const VERSION = '158.0.8127.37', REVISION = '1', TAG = 'windows-x64';  // Linux x64 uses 158.0.8127.36
+const VERSION = '159.0.8154.113', REVISION = '1', TAG = 'windows-x64';  // Linux x64 uses 159.0.8154.112
 const path = `/download/distro/chromium-v${VERSION}.${REVISION}/capiumbrowser-${TAG}.tar.gz`;
 
 const ts = String(Math.floor(Date.now() / 1000));
@@ -229,7 +229,7 @@ await pipeline(Readable.fromWeb(res.body), fs.createWriteStream(`capiumbrowser-$
 import hashlib, hmac, time, urllib.request
 
 KEY = "cap_your_key_here"
-VERSION, REVISION, TAG = "158.0.8127.37", "1", "windows-x64"  # Linux x64 uses 158.0.8127.36
+VERSION, REVISION, TAG = "159.0.8154.113", "1", "windows-x64"  # Linux x64 uses 159.0.8154.112
 path = f"/download/distro/chromium-v{VERSION}.{REVISION}/capiumbrowser-{TAG}.tar.gz"
 
 ts = str(int(time.time()))
@@ -359,7 +359,7 @@ the physical rendering device. See the [full baseline](../docs/reports/sdk-publi
 | `navigator.webdriver` | `true` | **`false`** (source-level) |
 | FingerprintJS **bot detection** | detected | **not detected** |
 | Fingerprint **tampering / anti-detect** | depends on host and launch | measured separately; Linux and cross-OS cases remain flagged |
-| DevTools/CDP console tell (FPJS `developer_tools`) | detected | **false** |
+| DevTools/CDP console tell (PerimeterX's `name`-read count, FPJS `developer_tools`) | detected | **hidden by default**: reads like Chrome with nothing attached; `--disable-console-mask` shows the client (for scripts that use `page.on('console')`) |
 | User-Agent | may include `HeadlessChrome/…` | Chrome version comes from the selected engine or explicit UA |
 | `window.chrome` | thin / missing | **present, like real Chrome** |
 | Google TTS voices | inspect the installed browser | persona voice list; playback depends on installed engines |
@@ -691,14 +691,15 @@ launch(seed=200123, args=[
 | `--fingerprint-brand=<name>` / `--fingerprint-brand-version=<v>` | UA-CH brand and version entries. |
 | `--fingerprint-hardware-concurrency=<n>` | `navigator.hardwareConcurrency` (CPU cores). |
 | `--fingerprint-screen-width=<n>` / `--fingerprint-screen-height=<n>` | `screen.width` / `screen.height`. |
-| `--fingerprint-device-scale-factor=<f>` | `devicePixelRatio`. |
-| `--fingerprint-storage-quota=<GB>` | `navigator.storage.estimate().quota` in **gigabytes** (also affects incognito-from-quota checks). Auto-set to 10 GB by the SDK (stock-Chrome-coherent) so the real host/container disk never leaks — including on Windows, where no wrapper runs. |
+| `--fingerprint-device-scale-factor=<f>` | The display scale the profile runs at (1 to 3). From 1.5.0 the browser renders at it, so `devicePixelRatio`, media queries and text layout agree. Without the switch the profile's own scale is used. |
+| `--fingerprint-storage-quota=<GB>` | `navigator.storage.estimate().quota` base in **gigabytes**. The browser reports what the origin uses + this many GiB (stock Chrome: + 10), so the real host/container disk never shows. Set to 10 by the SDK. |
 
 **Rendering & noise**
 
 | Switch | What it controls |
 |---|---|
-| `--fingerprint-noise=<true\|false>` | Deterministic per-seed noise on canvas image data, `measureText`, and audio. Default **off** (per-seed noise can read as tampering when the DevTools tell is patched). |
+| `--fingerprint-noise=<audio\|true\|false>` | Per-seed variation of canvas and WebGL readbacks and of rendered audio, and which GPU a profile names. With no switch, pixels are the host's real image (byte for byte what Google Chrome reads on that machine) where the host can produce what the profile's platform would: a Windows profile on a Windows host or a macOS profile on a macOS host, under a GPU of the host's maker. Profiles on one such host share their canvas and WebGL image. Pixels are varied per seed for a profile of another OS, on a host without a hardware GPU, on every Linux host and for phone profiles. On a Windows host a Windows profile names a GPU of the host's maker (`--fingerprint-host-gpu=intel\|nvidia\|amd` states it, `=none` keeps the seed's own GPU and varied pixels). On a Mac a macOS profile names the chip the Mac has (`--fingerprint-host-gpu=apple-m2-pro` states one, `=apple` keeps the seed's own chip); a macOS profile that named another chip generation than its host was flagged by FingerprintJS. Audio is exact (the value Google Chrome gives on that host) when the profile's CPU family is the host's, and varied per seed otherwise; a varied sum reads as altered audio (FingerprintJS flagged 10 of 10 visits with it, 2026-12-27). `audio` varies audio for every profile, with pixels as the default. `true` varies pixels and audio on every host and keeps the seed's own GPU, as 1.4.2 to 1.4.4 did; use it to keep an existing profile's canvas image and GPU name across the upgrade, or when every profile on one machine must have its own canvas image, and add `--disable-spoofing=audio` to keep the audio exact. `false` never varies; the GPU is the seed's own. |
+| `--disable-spoofing=widevine` | A desktop profile answers Widevine capability questions (`requestMediaKeySystemAccess('com.widevine.alpha', …)`, `decodingInfo()`) as Google Chrome does, without a Widevine library; `createMediaKeys()` stays pending and nothing is decrypted. This switch returns "not supported", the answer through 1.4.4, for a site that falls back to another path when Widevine is missing. An installed Widevine CDM is used as it is. |
 | `--disable-spoofing=<canvas,font,…>` | Selectively turn off spoofing for named surfaces (comma-separated). |
 
 **Fonts & voices**
@@ -714,8 +715,11 @@ launch(seed=200123, args=[
 |---|---|
 | `--timezone=<IANA>` | In-browser timezone (e.g. `America/New_York`). |
 | `--fingerprint-location=<lat,lon>` | Geolocation API coordinates (permission auto-granted). |
-| `--fingerprint-webrtc-ip=<ip\|auto>` | The IP WebRTC reports (pin to your proxy exit — the SDK does this with `geoip`). |
-| `--fingerprint-allow-3p-cookies` | Allow third-party cookies (some SSO / embedded-payment flows need them). |
+| `--fingerprint-webrtc-ip=<ip\|auto>` | The IP WebRTC reports (pin to your proxy exit — the SDK does this with `geoip`). Without it WebRTC follows the connection: Chrome's own policy with no proxy, `disable_non_proxied_udp` behind a proxy (see [Proxies & geo](#proxies--geo)). |
+| `--fingerprint-allow-3p-cookies[=false]` | Third-party cookies follow stock Chrome by default (allowed in normal browsing, also in driver-opened contexts), so the switch is no longer needed; `=false` blocks them. |
+| `--fingerprint-storage-partitioning=false` | Third-party storage stays partitioned as in Chrome even when the driver lists `ThirdPartyStoragePartitioning` under `--disable-features`; `=false` keeps the driver's choice. |
+| `--fingerprint-battery=<fields>` | Set battery fields on top of the profile's own battery: `level=0.42,charging=false` (also `chargingTime`, `dischargingTime`). Without it each profile has its own battery. |
+| `--fingerprint-bluetooth=true\|false` | Set `navigator.bluetooth.getAvailability()`. Without it the answer is part of the profile. |
 | `--disable-ads` | Built-in ad/tracker blocker with a login/captcha-safe allowlist (default on). |
 
 Most of these have friendly SDK equivalents (`timezone=`, `locale=`, `proxy=`, `geoip=`). The full
@@ -779,6 +783,17 @@ tri-state:
 
 Explicit `timezone=` / `locale=` always win (they're set at launch, so they also cover the HTTP
 `Accept-Language` header).
+
+**WebRTC.** When no IP handling policy is set, the browser picks one from how the profile connects.
+Without a proxy it is Chrome's own (`default`): UDP and STUN work, a site sees the same public address
+its page loads come from, and local addresses stay behind random `.local` names as in Chrome. Through a proxy (`proxy=`, a
+context created with its own proxy such as `browser.new_context(proxy=...)`, an extension or
+enterprise-policy proxy, or system settings that name a proxy or PAC script) it is
+`disable_non_proxied_udp`, so the machine's own address cannot leave around the proxy; with `geoip`
+on, candidates carry the proxy's exit address. A policy you set yourself is used as it is. Releases
+through 1.4.4 used `disable_non_proxied_udp` on every launch, so WebRTC returned no candidates
+without a proxy. On Linux the system check reads only the proxy environment variables (not GNOME/KDE
+proxy settings), and Windows "Automatically detect settings" (WPAD) alone does not count as a proxy.
 
 ---
 
@@ -942,7 +957,7 @@ launches **headed**, which reads cleaner than headless.
 The SDK auto-detects your host and downloads the matching tag; macOS Intel and Windows ARM are **not**
 published and raise a clear error.
 <!-- capium:release-line -->
-The **1.4.4** release ships Chromium **158.0.8127.89** on Windows x64, macOS arm64 and **158.0.8127.88** on Linux x64 (packaging revision **5**). Browser downloads require a valid license. Linux arm64 remains declared but unpublished.
+The **1.5.0** release ships Chromium **159.0.8154.113** on Windows x64, macOS arm64 and **159.0.8154.112** on Linux x64 (packaging revision **1**). Browser downloads require a valid license. Linux arm64 remains declared but unpublished.
 <!-- /capium:release-line -->
 
 ---
@@ -991,7 +1006,7 @@ non-zero if the environment isn't ready. A bare `python -m capiumbrowser` runs `
 | `no license configured` | Set `CAPIUM_LICENSE_KEY`, pass `license_key=…`, or create `~/.capium/license` (`KEY=cap_…`). |
 | `CapiumSeatLimitError` | Free tier is 1 concurrent session — close the other Capium browser (or upgrade the tier). |
 | Still blocked on aggressive sites | Run **headed** (`headless=False` under Xvfb) + a **residential** proxy + `geoip=True` + `humanize=True`. Most blocks are IP reputation or a mismatched clock, not fingerprint. |
-| FPJS `tampering: true` | Cross-OS persona on a mismatched host — run on a matching-OS host. Per-profile render noise is **on** by default (deterministic per profile; opt out with `--fingerprint-noise=false`). |
+| FPJS `tampering: true` | Cross-OS persona on a mismatched host — run on a matching-OS host. There a Windows profile on Windows or a macOS profile on macOS reads the host's exact canvas and WebGL pixels by default; a profile of another OS, any profile on Linux and a host without a hardware GPU get a per-seed image. Audio is exact by default when the CPU family matches, and a desktop profile answers for Widevine as Chrome does; both matter to this verdict, so check that nothing switches them off (`--fingerprint-noise=audio` or `=true`, `--disable-spoofing=widevine`) and that no Widevine CDM is installed. `--disable-console-mask` does not fix it. |
 | "Windows persona but missing fonts" | Supply real `C:\Windows\Fonts\*.ttf` (see [fonts](#fonts)) or set `CAPIUM_SUPPRESS_FONT_WARNING=1`. |
 | `os_mismatch: true` | A network/transport signal (genuine Chrome shows it too behind some proxies) — a routing concern, not the browser. |
 | Headed browser won't start on a server | Run under `Xvfb` and export `DISPLAY=:99`. |
@@ -1021,9 +1036,9 @@ to detect than config-level ones, and Capium rebases onto new Chromium and ships
 **Can I use my own proxy?** Yes — HTTP/HTTPS and SOCKS5 are supported natively. Bring your own.
 
 **Does DRM streaming (Netflix/Spotify/Prime) work?** Not out of the box. Capium ships without the
-proprietary Widevine CDM — it can't be legally redistributed, and bundling it trips one FingerprintJS
-Pro anti-detect signal. If you need DRM playback you can install Widevine yourself; see
-[docs/WIDEVINE.md](../docs/WIDEVINE.md) (note the trade-off documented there).
+proprietary Widevine CDM — it can't be legally redistributed. A page that asks whether Widevine is
+supported gets Chrome's answer, but nothing is decrypted. If you need DRM playback you can install
+Widevine yourself; see [docs/WIDEVINE.md](../docs/WIDEVINE.md) (note the trade-off documented there).
 
 ---
 

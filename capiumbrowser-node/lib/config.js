@@ -22,6 +22,11 @@ const path = require('path');
 //                                 The historical 153 package lacked its ICD manifest;
 //                                 the 155 packager includes it. Validate drawing in
 //                                 the deployed environment for either backend.
+//                                 Chromium 159 dropped the AUTOMATIC SwiftShader
+//                                 fallback (GPU-less host -> WebGL null). On Linux
+//                                 the capium launcher permits it itself; the driver
+//                                 filters this switch out of user args too, so it
+//                                 cannot be passed through `args` while listed here.
 //   --disable-popup-blocking / --disable-ipc-flooding-protection : the drivers
 //                                 inject these, but a normal user session leaves
 //                                 popup blocking and IPC flood protection ON.
@@ -52,6 +57,29 @@ function getHeadlessDefaultArgs() {
   return [
     `--window-size=${vw},${vh}`,
   ];
+}
+
+/**
+ * Browser switches from the CAPIUM_EXTRA_ARGS environment variable.
+ *
+ * Lets a deployment add or change a switch without touching code:
+ *     CAPIUM_EXTRA_ARGS="--fingerprint-noise=true --fingerprint-device-memory=8"
+ * The value is split on whitespace; quote a value that contains spaces
+ * (--user-agent="Mozilla/5.0 ..."). Only tokens that begin with "--" are kept, so a stray
+ * word cannot open as a page. They are placed after the SDK's own switches and before the
+ * launch call's `args`, so a switch written in code for one launch wins over the
+ * environment's. The documentation named this variable from 1.2.4 on; before 1.5.0 nothing
+ * read it.
+ */
+function envExtraArgs(env = process.env) {
+  const raw = (env && env.CAPIUM_EXTRA_ARGS) || '';
+  const out = [];
+  for (const match of raw.matchAll(/(?:[^\s"']+|"[^"]*"|'[^']*')+/g)) {
+    const token = match[0].replace(/"([^"]*)"|'([^']*)'/g,
+      (_all, double, single) => (double !== undefined ? double : single));
+    if (token.startsWith('--')) out.push(token);
+  }
+  return out;
 }
 
 function hasScreenOverride(extra) {
@@ -109,10 +137,13 @@ function getDefaultStealthArgs(seed = null, platform = 'windows', screen = null,
     args.push('--fingerprint-storage-quota=10');
   }
   args.push(
-    // Allow third-party cookies (reCAPTCHA/login flows need them). capium blocks 3p cookies
-    // by DEFAULT (fpc sets CookieControlsMode=kBlockThirdParty); --fingerprint-allow-3p-cookies
-    // is the WIRED switch that sets CookieControlsMode=kOff (verified in cookie_settings.cc).
-    // We keep --disable-features=TrackingProtection3pcd too (belt-and-suspenders / other path).
+    // Third-party cookies. Current binaries use Chrome's own default with no switch
+    // (allowed in normal browsing), so --fingerprint-allow-3p-cookies changes nothing
+    // there; it stays for binaries up to 1.4.4, which blocked them without it.
+    // --disable-features=... has a second job: a later --disable-features replaces the
+    // driver's own list, which would otherwise switch off Chrome defaults a site can
+    // see (Playwright's list has ThirdPartyStoragePartitioning and HttpsUpgrades in
+    // it). Do not remove it without replacing that effect.
     '--fingerprint-allow-3p-cookies',
     '--disable-features=TrackingProtection3pcd',
     // (The Protected Audience/FLEDGE + CpuPerformance navigator surface is trimmed to
@@ -125,16 +156,25 @@ function getDefaultStealthArgs(seed = null, platform = 'windows', screen = null,
     '--no-first-run',
     '--no-default-browser-check',
     // Engine 155 honors the requested execution world by default. Its console
-    // event policy is independent of page evaluation. Engine 153 retains the
+    // event policy is independent of page evaluation: since engine 159 the mask
+    // is on in the engine with no switch here (a driven browser reads like Chrome
+    // with nothing attached; --disable-console-mask shows the client and delivers
+    // console events, for scripts that listen to the console). Engine 153 retains the
     // older default isolation behavior; --capium-isolate-cdp-eval explicitly
     // requests that legacy mode on 155. See docs/SDK-GPU-AUDIT.md for measured
     // page-global, object-handle and binding compatibility.
   );
-  // Per-profile render farbling is ON (engine default) so canvas/WebGL/audio are unique AND
-  // stable per seed; without it every profile on a host renders identically (a cross-instance
-  // correlation surface a detector clusters over time). The engine farbles deterministically per
-  // (seed,x,y), skipping low-entropy images. Combined with the per-profile seed, each profile gets
-  // a distinct render fingerprint. Opt out via args: ['--fingerprint-noise=false'].
+  // Canvas/WebGL/audio: the engine keeps canvas and WebGL readbacks exact (the host's real
+  // image) where the host can render the profile truthfully -- a Windows profile on Windows
+  // or a macOS profile on macOS, under a GPU of the host's maker (on a Windows host a Windows
+  // profile names a GPU of that maker) -- and varies them per seed elsewhere: a profile of
+  // another OS, no hardware GPU, every Linux host, phone profiles. Audio is exact when the
+  // profile's CPU family is the host's and varied per seed otherwise (a varied sum reads as
+  // altered audio). args: ['--fingerprint-noise=audio'] varies audio for every profile;
+  // '=true' varies pixels and audio on every host and keeps the seed's own GPU (the
+  // 1.4.2-1.4.4 behaviour); '=false' never varies. CAPIUM_EXTRA_ARGS takes the same switch.
+  // A desktop profile also answers for Widevine as Chrome does, with no Widevine library
+  // ('--disable-spoofing=widevine': "not supported", as through 1.4.4).
   // A Windows persona's font metrics must match real Windows (needs Windows fonts
   // present on the host); harmless elsewhere, so gate it to the windows persona.
   if (platform === 'windows') args.push('--fingerprint-windows-font-metrics');
@@ -380,6 +420,7 @@ module.exports = {
   HEADLESS_VIEWPORT,
   getHeadlessDefaultArgs,
   hasScreenOverride,
+  envExtraArgs,
   newSeed,
   machineSeed,
   profileSeed,

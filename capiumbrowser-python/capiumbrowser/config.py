@@ -11,6 +11,7 @@ We launch with plain Playwright; detector outcomes still require native host tes
 import glob
 import os
 import random
+import re
 import shutil
 
 # Playwright/Puppeteer default args to SUPPRESS (ignore_default_args) -- these leak automation
@@ -21,6 +22,11 @@ import shutil
 #                                 The historical 153 package lacked its ICD manifest;
 #                                 the 155 packager includes it. Validate drawing in
 #                                 the deployed environment for either backend.
+#                                 Chromium 159 dropped the AUTOMATIC SwiftShader
+#                                 fallback (GPU-less host -> WebGL null). On Linux
+#                                 the capium launcher permits it itself; the driver
+#                                 filters this switch out of user args too, so it
+#                                 cannot be passed through `args` while listed here.
 #   --disable-popup-blocking / --disable-ipc-flooding-protection : Playwright/
 #                                 Puppeteer inject these, but a normal user
 #                                 session leaves popup blocking and IPC flood
@@ -46,6 +52,32 @@ IGNORE_DEFAULT_ARGS = [
 # 800x600 headless-Chrome default tell. Explicit screen/window flags take precedence.
 HEADLESS_SCREEN = (1920, 1080)
 HEADLESS_VIEWPORT = (1280, 720)
+
+
+_EXTRA_ARG = re.compile("(?:[^\\s\"']+|\"[^\"]*\"|'[^']*')+")
+_EXTRA_ARG_QUOTED = re.compile("\"([^\"]*)\"|'([^']*)'")
+
+
+def env_extra_args(environ=None):
+    """Browser switches from the CAPIUM_EXTRA_ARGS environment variable.
+
+    Lets a deployment add or change a switch without touching code:
+        CAPIUM_EXTRA_ARGS="--fingerprint-noise=true --fingerprint-device-memory=8"
+    The value is split on whitespace; quote a value that contains spaces
+    (--user-agent="Mozilla/5.0 ..."). Only tokens that begin with "--" are kept, so a stray
+    word cannot open as a page. They are placed after the SDK's own switches and before the
+    launch call's `args`, so a switch written in code for one launch wins over the
+    environment's. The documentation named this variable from 1.2.4 on; before 1.5.0 nothing
+    read it.
+    """
+    raw = (os.environ if environ is None else environ).get("CAPIUM_EXTRA_ARGS") or ""
+    out = []
+    for token in _EXTRA_ARG.findall(raw):
+        token = _EXTRA_ARG_QUOTED.sub(
+            lambda m: m.group(1) if m.group(1) is not None else m.group(2), token)
+        if token.startswith("--"):
+            out.append(token)
+    return out
 
 
 def get_headless_default_args():
@@ -124,8 +156,8 @@ def get_default_stealth_args(seed=None, platform="windows", screen=None, mobile_
             "primaryPointerType=2,availablePointerTypes=2,maxTouchPoints=5,"
             "viewportEnabled=true,viewportMetaEnabled=true,shrinksViewportContentToFit=true",
             "--touch-events=enabled", "--enable-viewport",
-            # Per-profile render noise ON (engine default), same as desktop: mobile canvas/WebGL/
-            # audio are unique + stable per seed instead of identical across profiles on one host.
+            # Phone profiles on a desktop host always get per-seed canvas/WebGL/audio variation
+            # (engine default): the host cannot render what a phone would.
             "--no-first-run", "--no-default-browser-check",
             "--window-size=%d,%d" % (sw, sh),
             *(["--user-agent=" + profile["user_agent"], "--capium-preserve-user-agent"] if platform == "ios" else []),
@@ -143,10 +175,13 @@ def get_default_stealth_args(seed=None, platform="windows", screen=None, mobile_
         # On Linux/macOS the wrapper sees this flag (HAVE_QUOTA=1) and defers to it.
         args.append("--fingerprint-storage-quota=10")
     args += [
-        # Allow third-party cookies (reCAPTCHA/login flows need them). capium blocks 3p cookies
-        # by DEFAULT (fpc sets CookieControlsMode=kBlockThirdParty); --fingerprint-allow-3p-cookies
-        # is the WIRED switch that sets CookieControlsMode=kOff (verified in cookie_settings.cc).
-        # We keep --disable-features=TrackingProtection3pcd too (belt-and-suspenders / other path).
+        # Third-party cookies. Current binaries use Chrome's own default with no switch
+        # (allowed in normal browsing), so --fingerprint-allow-3p-cookies changes nothing
+        # there; it stays for binaries up to 1.4.4, which blocked them without it.
+        # --disable-features=... has a second job: a later --disable-features replaces the
+        # driver's own list, which would otherwise switch off Chrome defaults a site can
+        # see (Playwright's list has ThirdPartyStoragePartitioning and HttpsUpgrades in
+        # it). Do not remove it without replacing that effect.
         "--fingerprint-allow-3p-cookies",
         "--disable-features=TrackingProtection3pcd",
         # (The Protected Audience/FLEDGE + CpuPerformance navigator surface is
@@ -160,23 +195,29 @@ def get_default_stealth_args(seed=None, platform="windows", screen=None, mobile_
         "--no-default-browser-check",
         # CDP stealth defaults (engine 158): inspector-frame scrub ON (hides the
         # UtilityScript/eval source-URL leak from Error.stack -- Patchright-equivalent,
-        # does not trip anti-detect ML); console mask ON (closes the Runtime.enable
-        # console side-channel PerimeterX/HUMAN key on, but still performs the builtin
-        # Error.stack read a real inspector makes -- FPJS's developer_tools probe; a
-        # fully silent mask scored as anti-detect, ml 0.998 on 158) -- opt out with
-        # --disable-console-mask, fully-silent with --capium-console-mask-strict; lazy
-        # error previews OFF (would silence that probe) -- opt in with
+        # does not trip anti-detect ML); console mask ON in the engine, with no switch
+        # here -- a driven browser reads exactly like real Chrome with nothing attached
+        # (PerimeterX's console check reads it as a browser opened by hand; the driver
+        # gets no console events). The 1.3.11..1.4.4 mask read 0 where real Chrome
+        # reads 1 and failed Turnstile; this one builds the message text as upstream.
+        # --disable-console-mask shows the client and delivers console events, for
+        # scripts that listen to the console (no detector needs it: FingerprintJS
+        # reads the default clean from 1.5.0); lazy error previews OFF -- opt in with
         # --capium-lazy-error-previews; main-world evaluate isolation OFF (ON breaks
         # page-global access for solvers) -- opt in with --capium-isolate-cdp-eval.
         # --capium-disable-cdp-stealth turns everything off. See docs/STEALTH-FLAGS.md.
     ]
-    # Per-profile canvas/WebGL/audio farbling is ON for every seeded persona (noise v2):
-    # deterministic per seed, unique across seeds, and shaped to pass the detector checks
-    # (read-twice == Chrome's own +-1 rounding, decode(toDataURL) == getImageData ==
-    # readPixels, flat fills exact). Live: BrowserScan 100%, FPJS Pro tampering 0 with
-    # per-seed canvas/WebGL/visitor hashes. Opt out per launch with
-    # CAPIUM_EXTRA_ARGS=--disable-spoofing=canvas (stock readbacks, identical to real
-    # Chrome on the host GPU) or --fingerprint-noise=false (audio too).
+    # Canvas/WebGL/audio: the engine keeps canvas and WebGL readbacks exact (the host's real
+    # image) where the host can render the profile truthfully -- a Windows profile on Windows
+    # or a macOS profile on macOS, under a GPU of the host's maker (on a Windows host a Windows
+    # profile names a GPU of that maker) -- and varies them per seed elsewhere: a profile of
+    # another OS, no hardware GPU, every Linux host, phone profiles. Audio is exact when the
+    # profile's CPU family is the host's and varied per seed otherwise (a varied sum reads
+    # as altered audio). CAPIUM_EXTRA_ARGS=--fingerprint-noise=audio varies audio for every
+    # profile; =true varies pixels and audio on every host and keeps the seed's own GPU
+    # (the 1.4.2-1.4.4 behaviour); =false never varies; --disable-spoofing=canvas keeps
+    # pixels exact only. A desktop profile also answers for Widevine as Chrome does, with
+    # no Widevine library (--disable-spoofing=widevine: "not supported", as through 1.4.4).
     # A Windows persona's font metrics must match real Windows (needs Windows fonts
     # present on the host); harmless elsewhere, so gate it to the windows persona.
     if platform == "windows":

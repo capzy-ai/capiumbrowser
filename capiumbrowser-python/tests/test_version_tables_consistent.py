@@ -105,7 +105,7 @@ def test_157_and_158_desktop_rows_present_with_real_builds():
     VersionHistory per-platform builds, so UA string and UA-CH never disagree on those majors."""
     inc = _read(_INC)
     want = {
-        "158": ("158.0.8127.89", "158.0.8127.89", "158.0.8127.88"),  # current Stable (chromiumdash 2026-11-23); 1.4.2+
+        "158": ("158.0.8127.110", "158.0.8127.110", "158.0.8127.107"),  # final 158 Stable (VersionHistory 2026-12-25)
         "157": ("157.0.8103.81", "157.0.8103.81", "157.0.8103.78"),
     }
     for mj, exp in want.items():
@@ -114,8 +114,21 @@ def test_157_and_158_desktop_rows_present_with_real_builds():
             f"kStable[{mj}] {row.groups() if row else None} != {exp}"
     # and their mobile rows exist too (Android/iOS real builds)
     mobile = inc[inc.index("kStableMobile"):]
-    for mj, exp in {"158": ("158.0.8127.42", "158.0.8127.35"),  # Android .42 since 53a7b42 (real Chrome 158 stable)
+    for mj, exp in {"158": ("158.0.8127.125", "158.0.8127.86"),  # final 158 Stable on Android / iOS
                     "157": ("157.0.8103.80", "157.0.8103.37")}.items():
         row = re.search(rf'\{{\s*"{mj}"\s*,\s*"([\d.]+)"\s*,\s*"([\d.]+)"\s*\}}', mobile)
         assert row and row.groups() == exp, \
             f"kStableMobile[{mj}] {row.groups() if row else None} != {exp}"
+
+
+def test_159_rows_present_with_real_builds():
+    """159 (the 159-engine target) carries the real Google VersionHistory Stable builds read on
+    2026-12-25: desktop win/mac .113, linux .112; Android .112; iOS .57 (the last 159 iOS Stable)."""
+    inc = _read(_INC)
+    row = re.search(r'\{\s*"159"\s*,\s*"([\d.]+)"\s*,\s*"([\d.]+)"\s*,\s*"([\d.]+)"\s*\}', inc)
+    exp = ("159.0.8154.113", "159.0.8154.113", "159.0.8154.112")
+    assert row and row.groups() == exp, f"kStable[159] {row.groups() if row else None} != {exp}"
+    mobile = inc[inc.index("kStableMobile"):]
+    row = re.search(r'\{\s*"159"\s*,\s*"([\d.]+)"\s*,\s*"([\d.]+)"\s*\}', mobile)
+    exp = ("159.0.8154.112", "159.0.8154.57")
+    assert row and row.groups() == exp, f"kStableMobile[159] {row.groups() if row else None} != {exp}"

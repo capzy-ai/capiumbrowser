@@ -58,6 +58,9 @@ function acceptLanguageChain(locale) {
 
 function buildArgs({ seed, platform, stealthArgs, timezone, locale, extensionPaths, extra,
   headless = false, mobileDevice = null, browserBrand = null }) {
+  // CAPIUM_EXTRA_ARGS goes in front of the caller's own args: both come after the SDK's
+  // switches, and the caller's win where the two name the same switch.
+  extra = config.envExtraArgs().concat(extra || []);
   let args = [];
   if (stealthArgs) {
     args = args.concat(config.getDefaultStealthArgs(seed, platform, null, mobileDevice, browserBrand));

@@ -1,30 +1,30 @@
 {
   "_comment": "SINGLE SOURCE OF TRUTH for the current stable Capium browser build per OS/arch. Each OS reaches stable independently -- edit one entry without touching the others. This file ships inside the wheel (the SDK reads it to pick each host's stable build) AND is published to the download server by the release pipeline. `version` is the reported Chromium version (what the browser reports to the customer, names the R2 folder); `engine_version` is the actual built Chromium engine (box_package verifies the binary against it) -- it differs from `version` when a platform reports a spoofed patch (Windows/macOS report .48 on the .47 engine). `revision` is our packaging counter -- the served R2 folder is chromium-v<version>.<revision>/, ALWAYS dotted-suffixed starting at 1. A Chromium version bump resets revision to 1. `published: false` means the tag is declared but no artifact exists yet.",
   "schema": 1,
-  "updated": "2026-12-01",
+  "updated": "2026-12-28",
   "channels": {
     "stable": {
       "windows-x64": {
-        "version": "158.0.8127.89",
-        "engine_version": "158.0.8127.36",
-        "revision": 5,
-        "sha256": "26c25f9ffb4addb73a4f72265d7111cf99ef8a849c3c5d98d87da5c1b6164464",
+        "version": "159.0.8154.113",
+        "engine_version": "159.0.8154.112",
+        "revision": 1,
+        "sha256": "073c0651722f6577ffd7f3ae360a2cae01b57dfc927b9cdccf973bbfecd76938",
         "published": true,
         "license_status_protocol": 1
       },
       "macos-arm64": {
-        "version": "158.0.8127.89",
-        "engine_version": "158.0.8127.36",
-        "revision": 5,
-        "sha256": "911e119ca48aa123049d07c17068d5c5ae34470a2169d05a819474ff6659b31b",
+        "version": "159.0.8154.113",
+        "engine_version": "159.0.8154.112",
+        "revision": 1,
+        "sha256": "363c3d4424271c46049103354c31b38b83bea234984c420f6e35e3bbd8f3f5bf",
         "published": true,
         "license_status_protocol": 1
       },
       "linux-x64": {
-        "version": "158.0.8127.88",
-        "engine_version": "158.0.8127.36",
-        "revision": 5,
-        "sha256": "e5e3af26c6068e279e0db6bd3dab5ede0e12b41580fb94907c6d76482bc46506",
+        "version": "159.0.8154.112",
+        "engine_version": "159.0.8154.112",
+        "revision": 1,
+        "sha256": "448086a50f42732544477af4f155f08f5b5680f0fb8e55603db19a675023bd56",
         "published": true,
         "license_status_protocol": 1
       },

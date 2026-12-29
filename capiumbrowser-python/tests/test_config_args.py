@@ -88,3 +88,33 @@ def test_build_args_headless_default_yields_to_explicit_screen():
     assert "--window-size=800,600" not in a
     assert "--fingerprint-screen-width=2560" in a
     assert "--fingerprint-screen-height=1440" in a
+
+
+def test_env_extra_args_parsing():
+    # CAPIUM_EXTRA_ARGS: whitespace-separated switches, quotes for a value with spaces,
+    # backslashes kept (Windows paths), anything that is not a switch dropped.
+    env = {"CAPIUM_EXTRA_ARGS": "--fingerprint-noise=true  "
+                                "--user-agent=\"Mozilla/5.0 (X11; Linux x86_64)\" stray "
+                                "--name='two words' --load-extension=C:\\ext\\a"}
+    assert config.env_extra_args(env) == [
+        "--fingerprint-noise=true", "--user-agent=Mozilla/5.0 (X11; Linux x86_64)",
+        "--name=two words", "--load-extension=C:\\ext\\a"]
+    assert config.env_extra_args({}) == []
+    assert config.env_extra_args({"CAPIUM_EXTRA_ARGS": "   "}) == []
+
+
+def test_build_args_reads_env_extra_args(monkeypatch):
+    from capiumbrowser import browser
+    monkeypatch.setenv("CAPIUM_EXTRA_ARGS", "--fingerprint-device-memory=8 --window-size=1600,900")
+    a = browser._build_args(1, "windows", True, None, None, None,
+                            ["--fingerprint-device-memory=16"], headless=True)
+    # after the SDK's own switches, before the caller's (the last one wins in the browser)
+    assert a.index("--fingerprint=1") < a.index("--fingerprint-device-memory=8")
+    assert a.index("--fingerprint-device-memory=8") < a.index("--fingerprint-device-memory=16")
+    # a window size from the environment replaces the headless default like a caller's does
+    assert "--window-size=1600,900" in a and "--window-size=1280,720" not in a
+    # and it applies with the default switches turned off too
+    assert "--fingerprint-device-memory=8" in browser._build_args(1, "windows", False, None, None, None, None)
+    monkeypatch.delenv("CAPIUM_EXTRA_ARGS")
+    assert not _has(browser._build_args(1, "windows", True, None, None, None, None),
+                    "--fingerprint-device-memory")
